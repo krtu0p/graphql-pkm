@@ -184,6 +184,7 @@ export function App() {
         <GraphPage
           notes={notes}
           activeNoteId={activeNoteId}
+          aiStatus={aiStatus}
           isLoading={isLoadingNotes}
           errorMessage={notesError}
           onFocusNote={setActiveNoteId}
@@ -191,6 +192,7 @@ export function App() {
           onSelectTag={handleOpenTagSection}
           onCreateNote={handleNewNote}
           onRetry={() => void loadNotes()}
+          onOpenSettings={handleOpenSettings}
         />
       )}
 

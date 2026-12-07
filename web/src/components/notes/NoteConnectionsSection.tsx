@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { EnrichmentState } from '../../hooks/useNotesWorkspace';
+import { useRelationshipCheck } from '../../hooks/useRelationshipCheck';
 import type { Backlink, Link, Note } from '../../lib/graphql/types';
 import type { AiStatus } from '../../lib/utils/aiStatus';
 import { Button } from '../common/Button';
+import { RelationshipAnalysisCard } from '../search/RelationshipAnalysisCard';
 import { NoteAiInsightsCard } from './NoteAiInsightsCard';
 
 export interface NoteConnectionsSectionProps {
@@ -39,6 +41,22 @@ export function NoteConnectionsSection({
   const [selectedTargetId, setSelectedTargetId] = useState('');
   const [linkDescription, setLinkDescription] = useState('');
 
+  const {
+    comparedLabel,
+    analysis,
+    isChecking,
+    errorMessage: relationshipError,
+    checkPair,
+    retryLastCheck,
+    clearResult,
+  } = useRelationshipCheck();
+
+  useEffect(() => {
+    setSelectedTargetId('');
+    setLinkDescription('');
+    clearResult();
+  }, [currentNote.id, clearResult]);
+
   const noteMap = new Map<string, Note>();
   for (const n of allNotes) {
     noteMap.set(n.id, n);
@@ -48,6 +66,7 @@ export function NoteConnectionsSection({
   const linkableNotes = allNotes.filter(
     (n) => n.id !== currentNote.id && !linkedTargetIds.has(n.id),
   );
+  const canCheckRelationship = aiStatus !== 'off';
 
   const handleAddLink = async (event: FormEvent) => {
     event.preventDefault();
@@ -55,6 +74,10 @@ export function NoteConnectionsSection({
     await onCreateLink(selectedTargetId, linkDescription);
     setSelectedTargetId('');
     setLinkDescription('');
+  };
+
+  const handleCheckNote = (targetId: string, targetTitle: string) => {
+    void checkPair(currentNote.id, targetId, `Relationship with ${targetTitle}`);
   };
 
   const renderOutgoingLink = (link: Link) => {
@@ -75,18 +98,34 @@ export function NoteConnectionsSection({
             <span className="connection-description">{link.description}</span>
           )}
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={() => void onRemoveLink(link.id)}
-          disabled={isLinking}
-          aria-label={`Remove link to ${targetTitle}`}
-        >
-          Unlink
-        </button>
+        <div className="connection-item-actions">
+          {canCheckRelationship && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => handleCheckNote(link.targetNoteId, targetTitle)}
+              disabled={isChecking}
+              aria-label={`Check AI relationship with ${targetTitle}`}
+            >
+              Check AI
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => void onRemoveLink(link.id)}
+            disabled={isLinking}
+            aria-label={`Remove link to ${targetTitle}`}
+          >
+            Unlink
+          </button>
+        </div>
       </li>
     );
   };
+
+  const selectedCandidate = selectedTargetId ? noteMap.get(selectedTargetId) : null;
+  const selectedCandidateTitle = selectedCandidate?.title || 'Selected Note';
 
   return (
     <aside className="editor-insights-section" aria-label="Note AI insights and links">
@@ -152,9 +191,23 @@ export function NoteConnectionsSection({
                   onChange={(event) => setLinkDescription(event.target.value)}
                   disabled={isLinking}
                 />
-                <Button type="submit" variant="secondary" disabled={isLinking}>
-                  {isLinking ? 'Linking…' : 'Add Link'}
-                </Button>
+                <div className="link-create-actions">
+                  <Button type="submit" variant="secondary" disabled={isLinking}>
+                    {isLinking ? 'Linking…' : 'Add Link'}
+                  </Button>
+                  {canCheckRelationship && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={isChecking}
+                      onClick={() =>
+                        handleCheckNote(selectedTargetId, selectedCandidateTitle)
+                      }
+                    >
+                      {isChecking ? 'Checking…' : 'Check Relationship'}
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </form>
@@ -165,28 +218,54 @@ export function NoteConnectionsSection({
             </p>
           )}
 
+          <RelationshipAnalysisCard
+            title={comparedLabel ?? 'AI Relationship Analysis'}
+            analysis={analysis}
+            isChecking={isChecking}
+            errorMessage={relationshipError}
+            onRetry={() => void retryLastCheck()}
+            onDismiss={clearResult}
+            onOpenSettings={onOpenSettings}
+          />
+
           <div className="backlinks-subsection">
             <h3 className="context-section-heading">
               Backlinks ({backlinks.length})
             </h3>
             {backlinks.length > 0 ? (
               <ul className="connection-list">
-                {backlinks.map((bl) => (
-                  <li key={bl.id} className="connection-list-item">
-                    <div className="connection-item-main">
-                      <button
-                        type="button"
-                        className="connection-note-link"
-                        onClick={() => onSelectNote(bl.sourceNote.id)}
-                      >
-                        {bl.sourceNote.title || 'Untitled Note'}
-                      </button>
-                      {bl.description && (
-                        <span className="connection-description">{bl.description}</span>
+                {backlinks.map((bl) => {
+                  const sourceTitle = bl.sourceNote.title || 'Untitled Note';
+                  return (
+                    <li key={bl.id} className="connection-list-item">
+                      <div className="connection-item-main">
+                        <button
+                          type="button"
+                          className="connection-note-link"
+                          onClick={() => onSelectNote(bl.sourceNote.id)}
+                        >
+                          {sourceTitle}
+                        </button>
+                        {bl.description && (
+                          <span className="connection-description">{bl.description}</span>
+                        )}
+                      </div>
+                      {canCheckRelationship && (
+                        <div className="connection-item-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => handleCheckNote(bl.sourceNote.id, sourceTitle)}
+                            disabled={isChecking}
+                            aria-label={`Check AI relationship with ${sourceTitle}`}
+                          >
+                            Check AI
+                          </button>
+                        </div>
                       )}
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="insight-placeholder-text">

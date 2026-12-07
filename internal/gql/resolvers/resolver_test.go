@@ -137,3 +137,72 @@ func TestNoteEnrichmentErrorAndRetryThroughGraphQL(t *testing.T) {
 	}
 	t.Fatalf("timed out waiting for GraphQL retryNoteEnrichment to populate summary")
 }
+
+func TestCheckRelationshipThroughGraphQL(t *testing.T) {
+	var aiReply atomic.Value
+	aiReply.Store("Both notes describe the same GraphQL PKM storage pipeline.")
+
+	aiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		reply, _ := aiReply.Load().(string)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"choices": []map[string]interface{}{
+				{"message": map[string]string{"role": "assistant", "content": reply}},
+			},
+		})
+	}))
+	defer aiSrv.Close()
+
+	db := database.NewMemoryDB()
+	aiClient := ai.NewClientWithConfig(ai.ClientConfig{
+		Enabled: true,
+		BaseURL: aiSrv.URL + "/v1",
+		Model:   "test-model",
+		Timeout: 5 * time.Second,
+	})
+	noteSvc := service.NewNoteService(db, aiClient)
+	aiSvc := service.NewAIService(aiClient, nil, noteSvc)
+	searchSvc := service.NewSearchService(noteSvc, aiSvc)
+	settingsSvc := service.NewAISettingsService(db, aiClient, service.AISettingsDefaults{})
+
+	srv := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{
+		Resolvers: NewResolver(noteSvc, searchSvc, settingsSvc),
+	}))
+
+	noteA, err := noteSvc.CreateNote("SQLite Storage", "Persists notes locally in SQLite.", nil)
+	if err != nil {
+		t.Fatalf("CreateNote A: %v", err)
+	}
+	noteB, err := noteSvc.CreateNote("GraphQL API", "Serves notes stored in SQLite over /query.", nil)
+	if err != nil {
+		t.Fatalf("CreateNote B: %v", err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"query": `query CheckRelationship($noteIDA: ID!, $noteIDB: ID!) { checkRelationship(noteIDA: $noteIDA, noteIDB: $noteIDB) }`,
+		"variables": map[string]any{
+			"noteIDA": noteA.ID,
+			"noteIDB": noteB.ID,
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/query", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if errs, ok := resp["errors"]; ok {
+		t.Fatalf("unexpected GraphQL errors: %v", errs)
+	}
+	data := resp["data"].(map[string]any)
+	got, _ := data["checkRelationship"].(string)
+	if !strings.Contains(got, "GraphQL PKM storage pipeline") {
+		t.Fatalf("unexpected checkRelationship output: %q", got)
+	}
+}

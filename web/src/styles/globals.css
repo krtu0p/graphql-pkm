@@ -1371,6 +1371,13 @@ button:disabled {
   min-width: 0;
 }
 
+.connection-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
 .connection-note-link {
   font-size: var(--text-ui);
   font-weight: 500;
@@ -1400,6 +1407,13 @@ button:disabled {
 .link-create-details {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+
+.link-create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
 }
 
@@ -1852,6 +1866,69 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.relationship-feedback-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.relationship-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.relationship-error-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.relationship-error-stack .error-banner {
+  margin-bottom: 0;
+}
+
+.relationship-error-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.relationship-error-links .inline-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--text-metadata);
+  cursor: pointer;
+}
+
+.relationship-error-links .inline-link:hover {
+  color: var(--primary-hover);
+}
+
+.graph-relationship-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.graph-relationship-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.graph-relationship-form .select-input {
+  flex: 1 1 220px;
 }
 
 /* Knowledge Graph Page (Step 8) */

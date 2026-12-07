@@ -167,4 +167,38 @@ func TestCheckRelationshipWithStubServer(t *testing.T) {
 	if got != noRelationshipFallback {
 		t.Fatalf("expected fallback %q, got %q", noRelationshipFallback, got)
 	}
+
+	// Same note ID must be rejected without calling AI.
+	if _, err := aiSvc.CheckRelationship(noteA, noteA); err == nil {
+		t.Fatalf("expected error when comparing a note with itself")
+	}
+}
+
+func TestCheckRelationshipSanitizesProviderErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":"rate limit exceeded sk-secret-token"}`))
+	}))
+	defer srv.Close()
+
+	aiClient := ai.NewClientWithConfig(ai.ClientConfig{
+		Enabled: true,
+		BaseURL: srv.URL + "/v1",
+		Model:   "test-model",
+	})
+	aiSvc := NewAIService(aiClient, nil, nil)
+
+	_, err := aiSvc.CheckRelationship(
+		&models.Note{ID: "a", Title: "Note A", Content: "Alpha"},
+		&models.Note{ID: "b", Title: "Note B", Content: "Beta"},
+	)
+	if err == nil {
+		t.Fatalf("expected error from rate-limited server")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "rate limit") {
+		t.Fatalf("expected sanitized rate limit message, got %q", err.Error())
+	}
+	if strings.Contains(err.Error(), "sk-secret-token") {
+		t.Fatalf("error leaked raw provider body: %q", err.Error())
+	}
 }

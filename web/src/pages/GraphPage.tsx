@@ -7,10 +7,12 @@ import { GraphInspector } from '../components/graph/GraphInspector';
 import { KnowledgeGraph } from '../components/graph/KnowledgeGraph';
 import { useKnowledgeGraph } from '../hooks/useKnowledgeGraph';
 import type { Note } from '../lib/graphql/types';
+import type { AiStatus } from '../lib/utils/aiStatus';
 
 export interface GraphPageProps {
   notes: Note[];
   activeNoteId: string | null;
+  aiStatus?: AiStatus;
   isLoading: boolean;
   errorMessage: string | null;
   onFocusNote: (noteId: string | null) => void;
@@ -18,11 +20,13 @@ export interface GraphPageProps {
   onSelectTag?: (tag: string) => void;
   onCreateNote: () => void;
   onRetry: () => void;
+  onOpenSettings?: () => void;
 }
 
 export function GraphPage({
   notes,
   activeNoteId,
+  aiStatus = 'on',
   isLoading,
   errorMessage,
   onFocusNote,
@@ -30,6 +34,7 @@ export function GraphPage({
   onSelectTag,
   onCreateNote,
   onRetry,
+  onOpenSettings,
 }: GraphPageProps) {
   const {
     searchQuery,
@@ -139,9 +144,11 @@ export function GraphPage({
             outgoingLinks={outgoingForSelected}
             incomingBacklinks={backlinksForSelected}
             isLoadingConnections={isLoadingConnections}
+            aiStatus={aiStatus}
             onOpenNote={onOpenNote}
             onFocusNode={(noteId) => onFocusNote(noteId)}
             onSelectTag={onSelectTag}
+            onOpenSettings={onOpenSettings}
           />
         </div>
       )}

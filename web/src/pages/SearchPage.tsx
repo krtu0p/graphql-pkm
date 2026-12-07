@@ -168,8 +168,9 @@ export function SearchPage({
 
       <RelationshipChecker
         notes={notes}
-        isAiDisabled={isAiModeDisabled}
+        aiStatus={aiStatus}
         onDetectedAiUnavailable={markAiUnavailable}
+        onOpenSettings={onOpenSettings}
       />
     </section>
   );

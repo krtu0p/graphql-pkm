@@ -1,7 +1,11 @@
+import { useEffect } from 'react';
+import { useRelationshipCheck } from '../../hooks/useRelationshipCheck';
 import type { Backlink, Link, Note } from '../../lib/graphql/types';
+import type { AiStatus } from '../../lib/utils/aiStatus';
 import { createExcerpt, formatRelativeDate } from '../../lib/utils/format';
 import { Button } from '../common/Button';
 import { TagList } from '../notes/TagList';
+import { GraphRelationshipSection } from './GraphRelationshipSection';
 
 export interface GraphInspectorProps {
   selectedNote: Note | null;
@@ -9,9 +13,11 @@ export interface GraphInspectorProps {
   outgoingLinks: Link[];
   incomingBacklinks: Backlink[];
   isLoadingConnections: boolean;
+  aiStatus?: AiStatus;
   onOpenNote: (noteId: string) => void;
   onFocusNode: (noteId: string) => void;
   onSelectTag?: (tag: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export function GraphInspector({
@@ -20,10 +26,27 @@ export function GraphInspector({
   outgoingLinks,
   incomingBacklinks,
   isLoadingConnections,
+  aiStatus = 'on',
   onOpenNote,
   onFocusNode,
   onSelectTag,
+  onOpenSettings,
 }: GraphInspectorProps) {
+  const {
+    comparedLabel,
+    analysis,
+    isChecking,
+    errorMessage: relationshipError,
+    checkPair,
+    retryLastCheck,
+    clearResult,
+  } = useRelationshipCheck();
+
+  const selectedId = selectedNote?.id ?? null;
+  useEffect(() => {
+    clearResult();
+  }, [selectedId, clearResult]);
+
   if (!selectedNote) {
     return (
       <aside className="graph-inspector-card" aria-label="Selected note relationship details">
@@ -39,6 +62,10 @@ export function GraphInspector({
   for (const note of allNotes) {
     noteById.set(note.id, note);
   }
+  const canCheckRelationship = aiStatus !== 'off';
+  const handleCheckNote = (targetId: string, targetTitle: string) => {
+    void checkPair(selectedNote.id, targetId, `Relationship with ${targetTitle}`);
+  };
 
   return (
     <aside className="graph-inspector-card" aria-label="Selected note relationship details">
@@ -109,14 +136,27 @@ export function GraphInspector({
                           : 'Direct outgoing link'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={() => onOpenNote(link.targetNoteId)}
-                      aria-label={`Open ${targetTitle} in editor`}
-                    >
-                      Open
-                    </button>
+                    <div className="connection-item-actions">
+                      {canCheckRelationship && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          disabled={isChecking}
+                          onClick={() => handleCheckNote(link.targetNoteId, targetTitle)}
+                          aria-label={`Check AI relationship with ${targetTitle}`}
+                        >
+                          Check AI
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => onOpenNote(link.targetNoteId)}
+                        aria-label={`Open ${targetTitle} in editor`}
+                      >
+                        Open
+                      </button>
+                    </div>
                   </li>
                 );
               })}
@@ -154,14 +194,27 @@ export function GraphInspector({
                           : 'Referenced by this note'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={() => onOpenNote(bl.sourceNote.id)}
-                      aria-label={`Open ${sourceTitle} in editor`}
-                    >
-                      Open
-                    </button>
+                    <div className="connection-item-actions">
+                      {canCheckRelationship && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          disabled={isChecking}
+                          onClick={() => handleCheckNote(bl.sourceNote.id, sourceTitle)}
+                          aria-label={`Check AI relationship with ${sourceTitle}`}
+                        >
+                          Check AI
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => onOpenNote(bl.sourceNote.id)}
+                        aria-label={`Open ${sourceTitle} in editor`}
+                      >
+                        Open
+                      </button>
+                    </div>
                   </li>
                 );
               })}
@@ -169,6 +222,21 @@ export function GraphInspector({
           )}
         </div>
       </div>
+
+      <GraphRelationshipSection
+        key={selectedNote.id}
+        selectedNote={selectedNote}
+        allNotes={allNotes}
+        aiStatus={aiStatus}
+        comparedLabel={comparedLabel}
+        analysis={analysis}
+        isChecking={isChecking}
+        errorMessage={relationshipError}
+        onCheckPair={handleCheckNote}
+        onRetry={() => void retryLastCheck()}
+        onDismiss={clearResult}
+        onOpenSettings={onOpenSettings}
+      />
     </aside>
   );
 }

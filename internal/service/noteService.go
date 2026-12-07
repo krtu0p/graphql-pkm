@@ -377,11 +377,15 @@ func (s *NoteService) RetryEnrichment(noteID string) (*models.Note, error) {
 // sanitizeEnrichmentError maps raw AI client/HTTP errors into safe, user-facing
 // messages without leaking raw provider payloads, internal URLs, or credentials.
 func sanitizeEnrichmentError(err error) string {
+	return sanitizeAIError(err, "AI metadata generation failed. Check your AI settings and try again.")
+}
+
+func sanitizeAIError(err error, fallback string) string {
 	if err == nil {
 		return ""
 	}
 	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
-		return "AI request timed out while generating metadata. Try again or choose a faster model."
+		return "AI request timed out. Try again or choose a faster model."
 	}
 
 	raw := err.Error()
@@ -391,7 +395,7 @@ func sanitizeEnrichmentError(err error) string {
 		return "AI features are disabled."
 	}
 	if strings.Contains(lower, "timeout") || strings.Contains(lower, "deadline exceeded") {
-		return "AI request timed out while generating metadata. Try again or choose a faster model."
+		return "AI request timed out. Try again or choose a faster model."
 	}
 
 	if statusCode, bodyLower, ok := parseAPIStatusError(raw); ok {
@@ -420,7 +424,7 @@ func sanitizeEnrichmentError(err error) string {
 		return "Generated AI metadata could not be saved. Try refreshing shortly."
 	}
 
-	return "AI metadata generation failed. Check your AI settings and try again."
+	return fallback
 }
 
 func parseAPIStatusError(raw string) (int, string, bool) {
@@ -451,7 +455,7 @@ func sanitizeAPIStatusError(statusCode int, bodyLower string) string {
 	case 402:
 		return "AI API credit or spending limit reached. Check your provider account or AI settings."
 	case 429:
-		if containsAny(bodyLower, "quota", "insufficient_quota", "credit", "billing", "usage limit", "limit exceeded") {
+		if containsAny(bodyLower, "quota", "insufficient_quota", "credit", "billing", "usage limit", "spending limit") {
 			return "AI API quota or usage limit exceeded. Check your provider plan or try again later."
 		}
 		return "AI rate limit exceeded. Wait a moment and try again."

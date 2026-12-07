@@ -1,19 +1,22 @@
 import type { FormEvent } from 'react';
 import { useRelationshipCheck } from '../../hooks/useRelationshipCheck';
 import type { Note } from '../../lib/graphql/types';
+import type { AiStatus } from '../../lib/utils/aiStatus';
 import { Button } from '../common/Button';
-import { ErrorState } from '../common/ErrorState';
+import { RelationshipAnalysisCard } from './RelationshipAnalysisCard';
 
 export interface RelationshipCheckerProps {
   notes: Note[];
-  isAiDisabled: boolean;
+  aiStatus: AiStatus;
   onDetectedAiUnavailable: (reason: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export function RelationshipChecker({
   notes,
-  isAiDisabled,
+  aiStatus,
   onDetectedAiUnavailable,
+  onOpenSettings,
 }: RelationshipCheckerProps) {
   const {
     noteIdA,
@@ -24,9 +27,11 @@ export function RelationshipChecker({
     isChecking,
     errorMessage,
     checkRelationship,
+    retryLastCheck,
+    clearResult,
   } = useRelationshipCheck(onDetectedAiUnavailable);
 
-  if (isAiDisabled || notes.length < 2) {
+  if (aiStatus === 'off' || notes.length < 2) {
     return null;
   }
 
@@ -103,24 +108,14 @@ export function RelationshipChecker({
         </div>
       </form>
 
-      {errorMessage && (
-        <ErrorState
-          title="Relationship check failed"
-          message={errorMessage}
-          onRetry={() => void checkRelationship()}
-        />
-      )}
-
-      {analysis && (
-        <div
-          className="relationship-result-card"
-          role="region"
-          aria-label="Relationship analysis"
-        >
-          <span className="context-section-heading">AI Relationship Analysis</span>
-          <p className="smart-explanation-body">{analysis}</p>
-        </div>
-      )}
+      <RelationshipAnalysisCard
+        analysis={analysis}
+        isChecking={isChecking}
+        errorMessage={errorMessage}
+        onRetry={() => void retryLastCheck()}
+        onDismiss={clearResult}
+        onOpenSettings={onOpenSettings}
+      />
     </section>
   );
 }

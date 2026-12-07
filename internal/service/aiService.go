@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -287,13 +288,16 @@ func (s *AIService) CheckRelationship(noteA, noteB *models.Note) (string, error)
 	if noteA == nil || noteB == nil {
 		return "", fmt.Errorf("both notes must exist")
 	}
+	if noteA.ID != "" && noteA.ID == noteB.ID {
+		return "", fmt.Errorf("select two different notes to compare")
+	}
 	if s.aiClient == nil || !s.aiClient.IsEnabled() {
 		return "AI features are disabled.", nil
 	}
 
 	answer, err := s.aiClient.AskWithMaxTokens(buildCheckRelationshipPrompt(noteA, noteB), relationshipMaxTokens)
 	if err != nil {
-		return "", err
+		return "", errors.New(sanitizeAIError(err, "AI relationship analysis failed. Check your AI settings and try again."))
 	}
 
 	result := stripNoRelationshipLine(answer)
