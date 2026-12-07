@@ -1,31 +1,40 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import type { EnrichmentState } from '../../hooks/useNotesWorkspace';
 import type { Backlink, Link, Note } from '../../lib/graphql/types';
+import type { AiStatus } from '../../lib/utils/aiStatus';
 import { Button } from '../common/Button';
+import { NoteAiInsightsCard } from './NoteAiInsightsCard';
 
 export interface NoteConnectionsSectionProps {
   currentNote: Note;
   allNotes: Note[];
   backlinks: Backlink[];
-  isEnriching: boolean;
+  enrichment: EnrichmentState;
+  aiStatus: AiStatus;
   isLinking: boolean;
   linkError: string | null;
   onSelectNote: (noteId: string) => void;
   onCreateLink: (targetNoteId: string, description: string) => Promise<void>;
   onRemoveLink: (linkId: string) => Promise<void>;
   onRefreshMetadata: () => void;
+  onRetryEnrichment?: () => void;
+  onOpenSettings: () => void;
 }
 
 export function NoteConnectionsSection({
   currentNote,
   allNotes,
   backlinks,
-  isEnriching,
+  enrichment,
+  aiStatus,
   isLinking,
   linkError,
   onSelectNote,
   onCreateLink,
   onRemoveLink,
   onRefreshMetadata,
+  onRetryEnrichment,
+  onOpenSettings,
 }: NoteConnectionsSectionProps) {
   const [selectedTargetId, setSelectedTargetId] = useState('');
   const [linkDescription, setLinkDescription] = useState('');
@@ -40,7 +49,7 @@ export function NoteConnectionsSection({
     (n) => n.id !== currentNote.id && !linkedTargetIds.has(n.id),
   );
 
-  const handleAddLink = async (event: React.FormEvent) => {
+  const handleAddLink = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedTargetId || isLinking) return;
     await onCreateLink(selectedTargetId, linkDescription);
@@ -82,48 +91,14 @@ export function NoteConnectionsSection({
   return (
     <aside className="editor-insights-section" aria-label="Note AI insights and links">
       <div className="editor-insights-grid">
-        <section className="insight-box" aria-labelledby="editor-ai-summary-heading">
-          <div className="insight-box-header">
-            <h2 id="editor-ai-summary-heading" className="context-section-heading">
-              AI Summary &amp; Key Concepts
-            </h2>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onRefreshMetadata}
-              aria-label="Refresh AI summary and concepts"
-            >
-              Refresh
-            </button>
-          </div>
-
-          {currentNote.summary ? (
-            <p className="insight-summary-text">{currentNote.summary}</p>
-          ) : (
-            <p className="insight-placeholder-text">
-              {isEnriching
-                ? 'Generating summary in background…'
-                : 'Summary not ready yet (or local AI is disabled).'}
-            </p>
-          )}
-
-          <div className="insight-concepts-block">
-            <span className="insight-sub-label">Key Concepts</span>
-            {currentNote.keyConcepts.length > 0 ? (
-              <ul className="concept-list" aria-label="Key concepts">
-                {currentNote.keyConcepts.map((concept) => (
-                  <li key={concept} className="tag-pill">
-                    {concept}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="insight-placeholder-text">
-                {isEnriching ? 'Extracting key concepts…' : 'No key concepts extracted yet.'}
-              </p>
-            )}
-          </div>
-        </section>
+        <NoteAiInsightsCard
+          currentNote={currentNote}
+          enrichment={enrichment}
+          aiStatus={aiStatus}
+          onRefreshMetadata={onRefreshMetadata}
+          onRetryEnrichment={onRetryEnrichment}
+          onOpenSettings={onOpenSettings}
+        />
 
         <section className="insight-box" aria-labelledby="editor-links-heading">
           <h2 id="editor-links-heading" className="context-section-heading">

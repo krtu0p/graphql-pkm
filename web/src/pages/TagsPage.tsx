@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/common/Button';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { Input } from '../components/common/Input';
 import { LoadingState } from '../components/common/LoadingState';
 import { NoteList } from '../components/notes/NoteList';
-import { fetchNotesByTag, type Note } from '../lib/graphql';
+import { useTagNotes } from '../hooks/useTagNotes';
+import type { Note } from '../lib/graphql/types';
+import type { TagSummary } from '../lib/utils/noteFilters';
+
+export type { TagSummary };
 
 export interface TagsPageProps {
   notes: Note[];
@@ -18,12 +21,6 @@ export interface TagsPageProps {
   onRequestDeleteNote: (note: Note) => void;
 }
 
-export interface TagSummary {
-  tag: string;
-  count: number;
-  latestUpdatedAt: string;
-}
-
 export function TagsPage({
   notes,
   selectedTag,
@@ -34,85 +31,17 @@ export function TagsPage({
   onCreateNote,
   onRequestDeleteNote,
 }: TagsPageProps) {
-  const [tagFilterQuery, setTagFilterQuery] = useState('');
-  const [taggedNotes, setTaggedNotes] = useState<Note[]>([]);
-  const [isLoadingTagNotes, setIsLoadingTagNotes] = useState(false);
-  const [tagError, setTagError] = useState<string | null>(null);
-  const [reloadCounter, setReloadCounter] = useState(0);
-
-  const tagSummaries = useMemo<TagSummary[]>(() => {
-    const map = new Map<string, { count: number; latestUpdatedAt: string }>();
-    for (const note of notes) {
-      for (const tag of note.tags) {
-        const existing = map.get(tag);
-        if (!existing) {
-          map.set(tag, { count: 1, latestUpdatedAt: note.updatedAt });
-        } else {
-          const isNewer =
-            new Date(note.updatedAt).getTime() >
-            new Date(existing.latestUpdatedAt).getTime();
-          map.set(tag, {
-            count: existing.count + 1,
-            latestUpdatedAt: isNewer ? note.updatedAt : existing.latestUpdatedAt,
-          });
-        }
-      }
-    }
-
-    return Array.from(map.entries())
-      .map(([tag, info]) => ({
-        tag,
-        count: info.count,
-        latestUpdatedAt: info.latestUpdatedAt,
-      }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-  }, [notes]);
-
-  const filteredTagSummaries = useMemo(() => {
-    const q = tagFilterQuery.trim().toLowerCase();
-    if (!q) return tagSummaries;
-    return tagSummaries.filter((item) => item.tag.toLowerCase().includes(q));
-  }, [tagSummaries, tagFilterQuery]);
-
-  const activeTag = useMemo(() => {
-    if (selectedTag && tagSummaries.some((t) => t.tag === selectedTag)) {
-      return selectedTag;
-    }
-    return selectedTag;
-  }, [selectedTag, tagSummaries]);
-
-  useEffect(() => {
-    if (!activeTag) {
-      setTaggedNotes([]);
-      setTagError(null);
-      setIsLoadingTagNotes(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setIsLoadingTagNotes(true);
-    setTagError(null);
-
-    fetchNotesByTag(activeTag, controller.signal)
-      .then((results) => {
-        setTaggedNotes(results);
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setTagError(
-          err instanceof Error
-            ? err.message
-            : `Failed to fetch notes for tag #${activeTag}.`,
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoadingTagNotes(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [activeTag, notes, reloadCounter]);
+  const {
+    tagFilterQuery,
+    setTagFilterQuery,
+    tagSummaries,
+    filteredTagSummaries,
+    activeTag,
+    taggedNotes,
+    isLoadingTagNotes,
+    tagError,
+    retryLoadTag,
+  } = useTagNotes(notes, selectedTag);
 
   return (
     <section className="tags-page" aria-labelledby="tags-page-heading">
@@ -215,7 +144,7 @@ export function TagsPage({
                   <ErrorState
                     title={`Could not load notes for #${activeTag}`}
                     message={tagError}
-                    onRetry={() => setReloadCounter((c) => c + 1)}
+                    onRetry={retryLoadTag}
                   />
                 )}
 

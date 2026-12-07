@@ -67,6 +67,7 @@ export function parseNote(raw: unknown): Note | null {
     updatedAt: asString(raw.updatedAt),
     summary: asNullableString(raw.summary),
     keyConcepts: asStringArray(raw.keyConcepts),
+    enrichmentError: asNullableString(raw.enrichmentError),
     links: parseLinkList(raw.links),
     backlinks: parseLinkList(raw.backlinks),
   };

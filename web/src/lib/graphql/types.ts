@@ -15,6 +15,7 @@ export interface Note {
   updatedAt: string;
   summary: string | null;
   keyConcepts: string[];
+  enrichmentError: string | null;
   links: Link[];
   backlinks: Link[];
 }

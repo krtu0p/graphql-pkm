@@ -80,26 +80,28 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		CreateNote     func(childComplexity int, input models.CreateNoteInput) int
-		DeleteNote     func(childComplexity int, id string) int
-		LinkNotes      func(childComplexity int, sourceID string, targetID string, description *string) int
-		ListAIModels   func(childComplexity int, input models.ListAIModelsInput) int
-		SaveAISettings func(childComplexity int, input models.SaveAISettingsInput) int
-		UnlinkNotes    func(childComplexity int, linkID string) int
-		UpdateNote     func(childComplexity int, id string, input models.UpdateNoteInput) int
+		CreateNote          func(childComplexity int, input models.CreateNoteInput) int
+		DeleteNote          func(childComplexity int, id string) int
+		LinkNotes           func(childComplexity int, sourceID string, targetID string, description *string) int
+		ListAIModels        func(childComplexity int, input models.ListAIModelsInput) int
+		RetryNoteEnrichment func(childComplexity int, id string) int
+		SaveAISettings      func(childComplexity int, input models.SaveAISettingsInput) int
+		UnlinkNotes         func(childComplexity int, linkID string) int
+		UpdateNote          func(childComplexity int, id string, input models.UpdateNoteInput) int
 	}
 
 	Note struct {
-		Backlinks   func(childComplexity int) int
-		Content     func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		ID          func(childComplexity int) int
-		KeyConcepts func(childComplexity int) int
-		Links       func(childComplexity int) int
-		Summary     func(childComplexity int) int
-		Tags        func(childComplexity int) int
-		Title       func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
+		Backlinks       func(childComplexity int) int
+		Content         func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		EnrichmentError func(childComplexity int) int
+		ID              func(childComplexity int) int
+		KeyConcepts     func(childComplexity int) int
+		Links           func(childComplexity int) int
+		Summary         func(childComplexity int) int
+		Tags            func(childComplexity int) int
+		Title           func(childComplexity int) int
+		UpdatedAt       func(childComplexity int) int
 	}
 
 	Query struct {
@@ -140,12 +142,14 @@ type MutationResolver interface {
 	CreateNote(ctx context.Context, input models.CreateNoteInput) (*models.Note, error)
 	UpdateNote(ctx context.Context, id string, input models.UpdateNoteInput) (*models.Note, error)
 	DeleteNote(ctx context.Context, id string) (bool, error)
+	RetryNoteEnrichment(ctx context.Context, id string) (*models.Note, error)
 	LinkNotes(ctx context.Context, sourceID string, targetID string, description *string) (*models.Link, error)
 	UnlinkNotes(ctx context.Context, linkID string) (bool, error)
 	SaveAISettings(ctx context.Context, input models.SaveAISettingsInput) (*models.AISettings, error)
 	ListAIModels(ctx context.Context, input models.ListAIModelsInput) (*models.AIModelList, error)
 }
 type NoteResolver interface {
+	EnrichmentError(ctx context.Context, obj *models.Note) (*string, error)
 	Links(ctx context.Context, obj *models.Note) ([]*models.Link, error)
 	Backlinks(ctx context.Context, obj *models.Note) ([]*models.Link, error)
 }
@@ -342,6 +346,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Mutation.ListAIModels(childComplexity, args["input"].(models.ListAIModelsInput)), true
+	case "Mutation.retryNoteEnrichment":
+		if e.complexity.Mutation.RetryNoteEnrichment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_retryNoteEnrichment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Mutation.RetryNoteEnrichment(childComplexity, args["id"].(string)), true
 	case "Mutation.saveAISettings":
 		if e.complexity.Mutation.SaveAISettings == nil {
 			break
@@ -394,6 +409,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Note.CreatedAt(childComplexity), true
+	case "Note.enrichmentError":
+		if e.complexity.Note.EnrichmentError == nil {
+			break
+		}
+
+		return e.complexity.Note.EnrichmentError(childComplexity), true
 	case "Note.id":
 		if e.complexity.Note.ID == nil {
 			break
@@ -749,6 +770,7 @@ type Note {
   updatedAt: Time!
   summary: String
   keyConcepts: [String!]!
+  enrichmentError: String
   links: [Link!]!
   backlinks: [Link!]!
 }
@@ -843,6 +865,7 @@ type Mutation {
   createNote(input: CreateNoteInput!): Note!
   updateNote(id: ID!, input: UpdateNoteInput!): Note!
   deleteNote(id: ID!): Boolean!
+  retryNoteEnrichment(id: ID!): Note!
   linkNotes(sourceId: ID!, targetId: ID!, description: String): Link!
   unlinkNotes(linkId: ID!): Boolean!
   saveAISettings(input: SaveAISettingsInput!): AISettings!
@@ -872,6 +895,17 @@ func (ec *executionContext) field_Mutation_createNote_args(ctx context.Context, 
 }
 
 func (ec *executionContext) field_Mutation_deleteNote_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_retryNoteEnrichment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -1449,6 +1483,8 @@ func (ec *executionContext) fieldContext_Backlink_sourceNote(_ context.Context, 
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -1704,6 +1740,8 @@ func (ec *executionContext) fieldContext_Mutation_createNote(ctx context.Context
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -1767,6 +1805,8 @@ func (ec *executionContext) fieldContext_Mutation_updateNote(ctx context.Context
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -1824,6 +1864,71 @@ func (ec *executionContext) fieldContext_Mutation_deleteNote(ctx context.Context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteNote_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_retryNoteEnrichment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_retryNoteEnrichment,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.resolvers.Mutation().RetryNoteEnrichment(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		ec.marshalNNote2ᚖgraphqlᚑpkmᚋinternalᚋmodelsᚐNote,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_retryNoteEnrichment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Note_id(ctx, field)
+			case "title":
+				return ec.fieldContext_Note_title(ctx, field)
+			case "content":
+				return ec.fieldContext_Note_content(ctx, field)
+			case "tags":
+				return ec.fieldContext_Note_tags(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Note_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Note_updatedAt(ctx, field)
+			case "summary":
+				return ec.fieldContext_Note_summary(ctx, field)
+			case "keyConcepts":
+				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
+			case "links":
+				return ec.fieldContext_Note_links(ctx, field)
+			case "backlinks":
+				return ec.fieldContext_Note_backlinks(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Note", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_retryNoteEnrichment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -2260,6 +2365,35 @@ func (ec *executionContext) fieldContext_Note_keyConcepts(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _Note_enrichmentError(ctx context.Context, field graphql.CollectedField, obj *models.Note) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Note_enrichmentError,
+		func(ctx context.Context) (any, error) {
+			return ec.resolvers.Note().EnrichmentError(ctx, obj)
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Note_enrichmentError(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Note",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Note_links(ctx context.Context, field graphql.CollectedField, obj *models.Note) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2382,6 +2516,8 @@ func (ec *executionContext) fieldContext_Query_notes(_ context.Context, field gr
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -2434,6 +2570,8 @@ func (ec *executionContext) fieldContext_Query_note(ctx context.Context, field g
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -2497,6 +2635,8 @@ func (ec *executionContext) fieldContext_Query_searchNotes(ctx context.Context, 
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -2560,6 +2700,8 @@ func (ec *executionContext) fieldContext_Query_notesByTag(ctx context.Context, f
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -3073,6 +3215,8 @@ func (ec *executionContext) fieldContext_SearchResult_note(_ context.Context, fi
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -3337,6 +3481,8 @@ func (ec *executionContext) fieldContext_Subscription_noteCreated(_ context.Cont
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -3388,6 +3534,8 @@ func (ec *executionContext) fieldContext_Subscription_noteUpdated(_ context.Cont
 				return ec.fieldContext_Note_summary(ctx, field)
 			case "keyConcepts":
 				return ec.fieldContext_Note_keyConcepts(ctx, field)
+			case "enrichmentError":
+				return ec.fieldContext_Note_enrichmentError(ctx, field)
 			case "links":
 				return ec.fieldContext_Note_links(ctx, field)
 			case "backlinks":
@@ -5302,6 +5450,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "retryNoteEnrichment":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_retryNoteEnrichment(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "linkNotes":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_linkNotes(ctx, field)
@@ -5401,6 +5556,8 @@ func (ec *executionContext) _Note(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "enrichmentError":
+			out.Values[i] = ec._Note_enrichmentError(ctx, field, obj)
 		case "links":
 			field := field
 

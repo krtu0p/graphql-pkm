@@ -21,6 +21,10 @@ func (r *mutationResolver) DeleteNote(ctx context.Context, id string) (bool, err
     return true, nil
 }
 
+func (r *mutationResolver) RetryNoteEnrichment(ctx context.Context, id string) (*models.Note, error) {
+    return r.noteService.RetryEnrichment(id)
+}
+
 func (r *mutationResolver) LinkNotes(ctx context.Context, sourceID string, targetID string, description *string) (*models.Link, error) {
     desc := ""
     if description != nil {

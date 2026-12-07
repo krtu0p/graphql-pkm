@@ -38,6 +38,8 @@ models:
   Note:
     model: graphql-pkm/internal/models.Note
     fields:
+      enrichmentError:
+        resolver: true
       links:
         resolver: true
       backlinks:

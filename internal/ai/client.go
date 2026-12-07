@@ -35,9 +35,10 @@ type clientSettings struct {
 }
 
 type Client struct {
-	mu         sync.RWMutex
-	settings   clientSettings
-	httpClient *http.Client
+	mu            sync.RWMutex
+	settings      clientSettings
+	configVersion uint64
+	httpClient    *http.Client
 }
 
 func NewClient(apiKey, baseURL, model, jinaToken string) *Client {
@@ -64,8 +65,9 @@ func NewClientWithConfig(cfg ClientConfig) *Client {
 	}
 
 	return &Client{
-		settings:   normalizeClientSettings(cfg),
-		httpClient: &http.Client{Timeout: timeout},
+		settings:      normalizeClientSettings(cfg),
+		configVersion: 1,
+		httpClient:    &http.Client{Timeout: timeout},
 	}
 }
 
@@ -76,9 +78,21 @@ func (c *Client) UpdateConfig(cfg ClientConfig) {
 	defer c.mu.Unlock()
 
 	c.settings = normalizeClientSettings(cfg)
+	c.configVersion++
 	if cfg.Timeout > 0 {
 		c.httpClient = &http.Client{Timeout: cfg.Timeout}
 	}
+}
+
+// ConfigVersion returns a monotonically increasing version number that changes
+// whenever UpdateConfig is called, allowing callers to discard stale errors.
+func (c *Client) ConfigVersion() uint64 {
+	if c == nil {
+		return 0
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.configVersion
 }
 
 func normalizeClientSettings(cfg ClientConfig) clientSettings {

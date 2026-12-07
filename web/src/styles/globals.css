@@ -450,15 +450,9 @@ button:disabled {
   line-height: var(--leading-snug);
 }
 
-.tag-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px var(--space-2);
-  background-color: var(--accent-soft);
-  color: var(--foreground);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+.metadata-muted {
   font-size: var(--text-metadata);
+  color: var(--foreground-secondary);
 }
 
 /* Editorial Workspace Placeholder / Shell Views */
@@ -1222,6 +1216,85 @@ button:disabled {
   gap: var(--space-2);
 }
 
+.insight-box-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.enrichment-updating-hint {
+  font-size: var(--text-metadata);
+  color: var(--foreground-secondary);
+}
+
+.enrichment-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.enrichment-status-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.enrichment-error-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background-color: var(--surface-secondary);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  color: var(--foreground);
+}
+
+.enrichment-error-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.enrichment-error-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.enrichment-error-title {
+  font-size: var(--text-metadata);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.enrichment-error-message {
+  font-size: var(--text-metadata);
+  color: var(--foreground-secondary);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.enrichment-error-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.enrichment-error-actions .inline-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--text-metadata);
+  cursor: pointer;
+}
+
+.enrichment-error-actions .inline-link:hover {
+  color: var(--primary-hover);
+}
+
 .insight-summary-text {
   font-size: var(--text-ui);
   color: var(--foreground);
@@ -1231,6 +1304,21 @@ button:disabled {
 .insight-placeholder-text {
   font-size: var(--text-metadata);
   color: var(--foreground-secondary);
+}
+
+.insight-placeholder-text .inline-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.insight-placeholder-text .inline-link:hover {
+  color: var(--primary-hover);
 }
 
 .insight-concepts-block {
@@ -2158,7 +2246,7 @@ button:disabled {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background-color: var(--foreground-muted);
+  background-color: var(--foreground-secondary);
   transition: transform var(--transition-fast), background-color var(--transition-fast);
 }
 

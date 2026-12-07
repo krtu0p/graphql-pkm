@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchHybridSearch,
   fetchSemanticSearch,
@@ -8,25 +8,16 @@ import {
   type SearchResult,
   type SmartSearchResponse,
 } from '../lib/graphql';
+import {
+  isAiConnectionErrorMessage,
+  isAiFallbackResultList,
+  isAiFallbackSmartResponse,
+  type AiStatus,
+} from '../lib/utils/aiStatus';
 
 export type SearchMode = 'keyword' | 'semantic' | 'hybrid' | 'smart';
 
-function isAiFallbackResultList(results: SearchResult[]): boolean {
-  return (
-    results.length > 0 &&
-    results.every((r) => r.reason.toLowerCase().includes('ai unavailable'))
-  );
-}
-
-function isAiFallbackSmartResponse(resp: SmartSearchResponse): boolean {
-  const lower = resp.explanation.toLowerCase();
-  return (
-    lower.includes('ai features are disabled') ||
-    lower.includes('ai unavailable')
-  );
-}
-
-export function useAiSearch() {
+export function useAiSearch(aiStatus: AiStatus = 'on') {
   const [mode, setMode] = useState<SearchMode>('smart');
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -41,6 +32,32 @@ export function useAiSearch() {
   const [smartResponse, setSmartResponse] = useState<SmartSearchResponse | null>(null);
 
   const activeControllerRef = useRef<AbortController | null>(null);
+  const prevAiStatusRef = useRef<AiStatus>(aiStatus);
+
+  const isAiModeDisabled = aiStatus === 'off' || isAiUnavailable;
+
+  useEffect(() => {
+    const prev = prevAiStatusRef.current;
+    prevAiStatusRef.current = aiStatus;
+
+    if (aiStatus === 'off') {
+      setMode('keyword');
+      return;
+    }
+
+    if (prev === 'off' && aiStatus === 'on' && !isAiUnavailable && !hasSearched) {
+      setMode('smart');
+    }
+  }, [aiStatus, hasSearched, isAiUnavailable]);
+
+  const markAiUnavailable = useCallback((message?: string) => {
+    setIsAiUnavailable(true);
+    setMode('keyword');
+    setAiFallbackMessage(
+      message ??
+        'Local AI service is currently unavailable. Switched to keyword search.',
+    );
+  }, []);
 
   const runSearch = useCallback(
     async (rawQuery: string, targetMode: SearchMode) => {
@@ -62,7 +79,7 @@ export function useAiSearch() {
       activeControllerRef.current = controller;
 
       const effectiveMode: SearchMode =
-        isAiUnavailable && targetMode !== 'keyword' ? 'keyword' : targetMode;
+        isAiModeDisabled && targetMode !== 'keyword' ? 'keyword' : targetMode;
 
       setIsLoading(true);
       setErrorMessage(null);
@@ -81,10 +98,8 @@ export function useAiSearch() {
         if (effectiveMode === 'semantic') {
           const results = await fetchSemanticSearch(trimmed, controller.signal);
           if (isAiFallbackResultList(results)) {
-            setIsAiUnavailable(true);
-            setMode('keyword');
-            setAiFallbackMessage(
-              'Local AI embeddings are disabled or unreachable. Switched to keyword search.',
+            markAiUnavailable(
+              'AI embeddings are disabled or unreachable. Switched to keyword search.',
             );
             setKeywordResults(results.map((r) => r.note));
             setRankedResults([]);
@@ -99,10 +114,8 @@ export function useAiSearch() {
         if (effectiveMode === 'hybrid') {
           const results = await fetchHybridSearch(trimmed, controller.signal);
           if (isAiFallbackResultList(results)) {
-            setIsAiUnavailable(true);
-            setMode('keyword');
-            setAiFallbackMessage(
-              'Local AI service is unavailable. Showing keyword search results instead.',
+            markAiUnavailable(
+              'AI service is unavailable. Showing keyword search results instead.',
             );
             setKeywordResults(results.map((r) => r.note));
             setRankedResults([]);
@@ -116,10 +129,8 @@ export function useAiSearch() {
 
         const smart = await fetchSmartSearch(trimmed, controller.signal);
         if (isAiFallbackSmartResponse(smart)) {
-          setIsAiUnavailable(true);
-          setMode('keyword');
-          setAiFallbackMessage(
-            'Local AI service is disabled or unreachable. Automatically fell back to keyword search.',
+          markAiUnavailable(
+            'AI service is disabled or unreachable. Automatically fell back to keyword search.',
           );
           setKeywordResults(smart.results.map((r) => r.note));
           setSmartResponse(null);
@@ -138,13 +149,9 @@ export function useAiSearch() {
 
         if (
           effectiveMode !== 'keyword' &&
-          (message.toLowerCase().includes('ai') ||
-            message.toLowerCase().includes('ollama') ||
-            message.toLowerCase().includes('embedding'))
+          isAiConnectionErrorMessage(message)
         ) {
-          setIsAiUnavailable(true);
-          setMode('keyword');
-          setAiFallbackMessage(
+          markAiUnavailable(
             'AI search is currently unavailable. Falling back to keyword search.',
           );
           try {
@@ -167,12 +174,12 @@ export function useAiSearch() {
         }
       }
     },
-    [isAiUnavailable],
+    [isAiModeDisabled, markAiUnavailable],
   );
 
   const handleModeChange = useCallback(
     (nextMode: SearchMode) => {
-      if (isAiUnavailable && nextMode !== 'keyword') {
+      if (isAiModeDisabled && nextMode !== 'keyword') {
         return;
       }
       setMode(nextMode);
@@ -180,7 +187,7 @@ export function useAiSearch() {
         void runSearch(query, nextMode);
       }
     },
-    [isAiUnavailable, query, runSearch],
+    [isAiModeDisabled, query, runSearch],
   );
 
   const retryAiModes = useCallback(() => {
@@ -197,12 +204,14 @@ export function useAiSearch() {
     isLoading,
     errorMessage,
     isAiUnavailable,
+    isAiModeDisabled,
     aiFallbackMessage,
     keywordResults,
     rankedResults,
     smartResponse,
     runSearch,
     handleModeChange,
+    markAiUnavailable,
     retryAiModes,
   };
 }

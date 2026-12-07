@@ -2,13 +2,19 @@ import { useMemo, useState } from 'react';
 import { Button } from '../components/common/Button';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
-import { Input } from '../components/common/Input';
 import { LoadingState } from '../components/common/LoadingState';
 import { NoteList, type NoteLayoutView } from '../components/notes/NoteList';
+import { NotesToolbar } from '../components/notes/NotesToolbar';
 import type { Note } from '../lib/graphql/types';
 import { formatRelativeDate } from '../lib/utils/format';
+import {
+  filterAndSortNotes,
+  getRecentNotes,
+  summarizeNoteTags,
+  type NoteSortOption,
+} from '../lib/utils/noteFilters';
 
-export type NoteSortOption = 'updated-desc' | 'updated-asc' | 'title-asc' | 'created-desc';
+export type { NoteSortOption };
 
 export interface NotesPageProps {
   notes: Note[];
@@ -42,53 +48,12 @@ export function NotesPage({
   const [sortBy, setSortBy] = useState<NoteSortOption>('updated-desc');
   const [viewMode, setViewMode] = useState<NoteLayoutView>('list');
 
-  const allTags = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const note of notes) {
-      for (const tag of note.tags) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([tag, count]) => ({ tag, count }));
-  }, [notes]);
-
-  const recentNotes = useMemo(() => {
-    return [...notes]
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-      .slice(0, 3);
-  }, [notes]);
-
-  const filteredAndSortedNotes = useMemo(() => {
-    const trimmedQuery = searchQuery.trim().toLowerCase();
-    const filtered = notes.filter((note) => {
-      if (selectedTag && !note.tags.includes(selectedTag)) {
-        return false;
-      }
-      if (!trimmedQuery) {
-        return true;
-      }
-      const inTitle = note.title.toLowerCase().includes(trimmedQuery);
-      const inContent = note.content.toLowerCase().includes(trimmedQuery);
-      const inTags = note.tags.some((t) => t.toLowerCase().includes(trimmedQuery));
-      const inSummary = note.summary?.toLowerCase().includes(trimmedQuery) ?? false;
-      return inTitle || inContent || inTags || inSummary;
-    });
-
-    return filtered.sort((a, b) => {
-      if (sortBy === 'title-asc') {
-        return a.title.localeCompare(b.title);
-      }
-      if (sortBy === 'updated-asc') {
-        return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
-      }
-      if (sortBy === 'created-desc') {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    });
-  }, [notes, selectedTag, searchQuery, sortBy]);
+  const allTags = useMemo(() => summarizeNoteTags(notes), [notes]);
+  const recentNotes = useMemo(() => getRecentNotes(notes, 3), [notes]);
+  const filteredAndSortedNotes = useMemo(
+    () => filterAndSortNotes(notes, selectedTag, searchQuery, sortBy),
+    [notes, selectedTag, searchQuery, sortBy],
+  );
 
   const hasActiveFilter = Boolean(selectedTag || searchQuery.trim());
 
@@ -155,82 +120,14 @@ export function NotesPage({
         </section>
       )}
 
-      <div className="library-toolbar" role="region" aria-label="Filter and sort notes">
-        <div className="library-search-box">
-          <Input
-            id="library-search-input"
-            label="Filter notes"
-            hideLabel
-            type="search"
-            value={searchQuery}
-            placeholder="Filter notes by title, content, or tag…"
-            onChange={(event) => onSearchQueryChange(event.target.value)}
-            startIcon={
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              >
-                <circle cx="9" cy="9" r="5" />
-                <path strokeLinecap="round" d="m13 13 3.5 3.5" />
-              </svg>
-            }
-            endAction={
-              searchQuery ? (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => onSearchQueryChange('')}
-                  aria-label="Clear search query"
-                >
-                  Clear
-                </button>
-              ) : undefined
-            }
-          />
-        </div>
-
-        <div className="library-controls">
-          <div className="sort-control">
-            <label htmlFor="notes-sort-select" className="sort-label">
-              Sort
-            </label>
-            <select
-              id="notes-sort-select"
-              className="select-input"
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as NoteSortOption)}
-            >
-              <option value="updated-desc">Recently updated</option>
-              <option value="updated-asc">Oldest updated</option>
-              <option value="created-desc">Recently created</option>
-              <option value="title-asc">Title (A–Z)</option>
-            </select>
-          </div>
-
-          <div className="view-toggle" role="group" aria-label="Note layout view">
-            <button
-              type="button"
-              className={`icon-btn ${viewMode === 'list' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('list')}
-              aria-pressed={viewMode === 'list'}
-            >
-              List
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${viewMode === 'grid' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('grid')}
-              aria-pressed={viewMode === 'grid'}
-            >
-              Grid
-            </button>
-          </div>
-        </div>
-      </div>
+      <NotesToolbar
+        searchQuery={searchQuery}
+        sortBy={sortBy}
+        viewMode={viewMode}
+        onSearchQueryChange={onSearchQueryChange}
+        onSortChange={setSortBy}
+        onViewModeChange={setViewMode}
+      />
 
       {allTags.length > 0 && (
         <div className="tag-filter-bar" role="region" aria-label="Filter by tag">

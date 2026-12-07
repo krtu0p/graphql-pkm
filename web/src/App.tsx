@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Dialog } from './components/common/Dialog';
 import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 import { useAiSearch } from './hooks/useAiSearch';
-import { useAiSettings, type AiStatus } from './hooks/useAiSettings';
+import { useAiSettings } from './hooks/useAiSettings';
 import { useNotesWorkspace } from './hooks/useNotesWorkspace';
+import { resolveAiStatus } from './lib/utils/aiStatus';
 import { EditorPage } from './pages/EditorPage';
 import { GraphPage } from './pages/GraphPage';
 import { NotesPage } from './pages/NotesPage';
@@ -17,8 +18,18 @@ export function App() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [librarySearchQuery, setLibrarySearchQuery] = useState('');
 
-  const aiSearch = useAiSearch();
   const aiSettings = useAiSettings();
+  const settingsBaseStatus = resolveAiStatus(
+    aiSettings.settings,
+    aiSettings.isLoading,
+    false,
+  );
+  const aiSearch = useAiSearch(settingsBaseStatus);
+  const aiStatus = resolveAiStatus(
+    aiSettings.settings,
+    aiSettings.isLoading,
+    aiSearch.isAiUnavailable,
+  );
 
   const {
     notes,
@@ -28,7 +39,7 @@ export function App() {
     backlinks,
     isLoadingNotes,
     notesError,
-    isEnriching,
+    enrichment,
     isLinking,
     linkError,
     notePendingDelete,
@@ -42,7 +53,8 @@ export function App() {
     handleCreateLink,
     handleRemoveLink,
     refreshActiveNoteDetails,
-  } = useNotesWorkspace();
+    retryEnrichment,
+  } = useNotesWorkspace(aiStatus);
 
   const handleNewNote = () => {
     setActiveNoteId(null);
@@ -59,6 +71,10 @@ export function App() {
     setActiveSection('tags');
   };
 
+  const handleOpenSettings = () => {
+    setActiveSection('settings');
+  };
+
   const handleConfirmDelete = async () => {
     const targetWasActive =
       notePendingDelete && notePendingDelete.id === activeNoteId;
@@ -68,16 +84,6 @@ export function App() {
     }
   };
 
-  const aiStatus: AiStatus = aiSettings.settings
-    ? aiSearch.isAiUnavailable
-      ? 'unavailable'
-      : aiSettings.settings.enabled
-        ? 'on'
-        : 'off'
-    : aiSettings.isLoading
-      ? 'loading'
-      : 'unavailable';
-
   return (
     <WorkspaceLayout
       activeSection={activeSection}
@@ -85,16 +91,22 @@ export function App() {
       allNotes={notes}
       backlinks={backlinks}
       selectedTag={selectedTag}
-      isEnriching={isEnriching}
+      enrichment={enrichment}
       aiStatus={aiStatus}
+      isLinking={isLinking}
       onSelectSection={setActiveSection}
       onSelectTagFromSidebar={handleOpenTagSection}
       onNewNote={handleNewNote}
       onSelectNote={handleOpenNote}
+      onCreateLink={handleCreateLink}
       onRemoveLink={handleRemoveLink}
       onRefreshMetadata={
         activeNoteId ? () => void refreshActiveNoteDetails(activeNoteId) : undefined
       }
+      onRetryEnrichment={
+        activeNoteId ? () => void retryEnrichment(activeNoteId) : undefined
+      }
+      onOpenSettings={handleOpenSettings}
     >
       {activeSection === 'notes' && (
         <NotesPage
@@ -118,7 +130,8 @@ export function App() {
           note={activeNote}
           allNotes={notes}
           backlinks={backlinks}
-          isEnriching={isEnriching}
+          enrichment={enrichment}
+          aiStatus={aiStatus}
           isLinking={isLinking}
           linkError={linkError}
           onSaveNote={saveNote}
@@ -132,6 +145,12 @@ export function App() {
               void refreshActiveNoteDetails(activeNoteId);
             }
           }}
+          onRetryEnrichment={() => {
+            if (activeNoteId) {
+              void retryEnrichment(activeNoteId);
+            }
+          }}
+          onOpenSettings={handleOpenSettings}
         />
       )}
 
@@ -152,10 +171,12 @@ export function App() {
         <SearchPage
           notes={notes}
           activeNoteId={activeNoteId}
+          aiStatus={aiStatus}
           aiSearch={aiSearch}
           onSelectNote={handleOpenNote}
           onSelectTag={handleOpenTagSection}
           onCreateNote={handleNewNote}
+          onOpenSettings={handleOpenSettings}
         />
       )}
 
@@ -180,7 +201,12 @@ export function App() {
           onReloadLibrary={() => void loadNotes()}
           onReturnToNotes={() => setActiveSection('notes')}
           onCreateNote={handleNewNote}
-          onSettingsSaved={aiSearch.retryAiModes}
+          onSettingsSaved={() => {
+            aiSearch.retryAiModes();
+            if (activeNoteId) {
+              void refreshActiveNoteDetails(activeNoteId);
+            }
+          }}
         />
       )}
 

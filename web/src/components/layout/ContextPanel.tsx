@@ -1,37 +1,78 @@
+import { useMemo } from 'react';
+import type { EnrichmentState } from '../../hooks/useNotesWorkspace';
 import type { Backlink, Note } from '../../lib/graphql/types';
+import type { AiStatus } from '../../lib/utils/aiStatus';
+import { findRelatedNotes } from '../../lib/utils/relatedNotes';
+import { AiEnrichmentError } from '../notes/AiEnrichmentError';
+import { AiEnrichmentStatus } from '../notes/AiEnrichmentStatus';
+import { RelatedNotesSection } from './RelatedNotesSection';
 
 export interface ContextPanelProps {
   isOpen: boolean;
   activeNote: Note | null;
   allNotes: Note[];
   backlinks: Backlink[];
-  isEnriching?: boolean;
+  enrichment?: EnrichmentState;
+  aiStatus?: AiStatus;
+  isLinking?: boolean;
   onClose: () => void;
   onToggle?: () => void;
   onSelectNote?: (noteId: string) => void;
+  onCreateLink?: (targetNoteId: string, description: string) => Promise<void>;
   onRemoveLink?: (linkId: string) => Promise<void>;
   onRefreshMetadata?: () => void;
+  onRetryEnrichment?: () => void;
+  onOpenSettings?: () => void;
 }
+
+const DEFAULT_ENRICHMENT: EnrichmentState = {
+  isPolling: false,
+  hasTimedOut: false,
+  lastPolledAt: null,
+};
 
 export function ContextPanel({
   isOpen,
   activeNote,
   allNotes,
   backlinks,
-  isEnriching = false,
+  enrichment = DEFAULT_ENRICHMENT,
+  aiStatus = 'unavailable',
+  isLinking = false,
   onClose,
   onToggle,
   onSelectNote,
+  onCreateLink,
   onRemoveLink,
   onRefreshMetadata,
+  onRetryEnrichment,
+  onOpenSettings,
 }: ContextPanelProps) {
-  const noteById = new Map<string, Note>();
-  for (const n of allNotes) {
-    noteById.set(n.id, n);
-  }
+  const noteById = useMemo(
+    () => new Map(allNotes.map((n) => [n.id, n])),
+    [allNotes],
+  );
+
+  const relatedNotes = useMemo(
+    () => findRelatedNotes(activeNote, allNotes, backlinks, 5),
+    [activeNote, allNotes, backlinks],
+  );
 
   const connectionCount =
     (activeNote?.links.length ?? 0) + backlinks.length;
+  const activeEnrichmentError =
+    activeNote && !enrichment.isPolling
+      ? (enrichment.retryError ?? activeNote.enrichmentError)
+      : null;
+  const showErrorInContextConcepts = Boolean(
+    activeEnrichmentError &&
+      activeNote?.summary &&
+      activeNote.keyConcepts.length === 0,
+  );
+  const handleRefreshContext =
+    activeEnrichmentError && onRetryEnrichment
+      ? onRetryEnrichment
+      : onRefreshMetadata;
 
   return (
     <>
@@ -67,11 +108,11 @@ export function ContextPanel({
           </span>
 
           <div className="context-panel-header-actions">
-            {activeNote && onRefreshMetadata && isOpen && (
+            {activeNote && handleRefreshContext && isOpen && (
               <button
                 type="button"
                 className="icon-btn"
-                onClick={onRefreshMetadata}
+                onClick={handleRefreshContext}
                 aria-label="Refresh note context"
                 title="Refresh AI summary and links"
               >
@@ -103,7 +144,7 @@ export function ContextPanel({
           <div id="note-context-panel-body" className="context-panel-body">
             {!activeNote ? (
               <div className="context-card">
-                Select or open a note to inspect its AI-generated summary, key concepts, and bidirectional links.
+                Select or open a note to inspect its AI-generated summary, key concepts, bidirectional links, and related notes.
               </div>
             ) : (
               <>
@@ -123,14 +164,25 @@ export function ContextPanel({
                     AI Summary
                   </h2>
                   <div className="context-card">
+                    {activeEnrichmentError && !showErrorInContextConcepts && (
+                      <AiEnrichmentError
+                        message={activeEnrichmentError}
+                        onRetry={onRetryEnrichment}
+                        onOpenSettings={onOpenSettings}
+                      />
+                    )}
                     {activeNote.summary ? (
                       <p className="context-summary-text">{activeNote.summary}</p>
                     ) : (
-                      <span>
-                        {isEnriching
-                          ? 'Generating summary…'
-                          : 'Not ready yet (or local AI is disabled).'}
-                      </span>
+                      !activeEnrichmentError && (
+                        <AiEnrichmentStatus
+                          kind="summary"
+                          enrichment={enrichment}
+                          aiStatus={aiStatus}
+                          onRefreshMetadata={onRefreshMetadata}
+                          onOpenSettings={onOpenSettings}
+                        />
+                      )
                     )}
                   </div>
                 </section>
@@ -148,10 +200,24 @@ export function ContextPanel({
                           </span>
                         ))}
                       </div>
-                    ) : (
-                      <span>
-                        {isEnriching ? 'Extracting key concepts…' : 'No key concepts yet.'}
+                    ) : showErrorInContextConcepts && activeEnrichmentError ? (
+                      <AiEnrichmentError
+                        message={activeEnrichmentError}
+                        onRetry={onRetryEnrichment}
+                        onOpenSettings={onOpenSettings}
+                      />
+                    ) : activeEnrichmentError ? (
+                      <span className="insight-placeholder-text">
+                        Key concepts unavailable while AI generation has an error.
                       </span>
+                    ) : (
+                      <AiEnrichmentStatus
+                        kind="concepts"
+                        enrichment={enrichment}
+                        aiStatus={aiStatus}
+                        onRefreshMetadata={onRefreshMetadata}
+                        onOpenSettings={onOpenSettings}
+                      />
                     )}
                   </div>
                 </section>
@@ -187,6 +253,7 @@ export function ContextPanel({
                                 <button
                                   type="button"
                                   className="icon-btn"
+                                  disabled={isLinking}
                                   onClick={() => void onRemoveLink(link.id)}
                                   aria-label={`Unlink ${title}`}
                                 >
@@ -234,6 +301,13 @@ export function ContextPanel({
                     )}
                   </div>
                 </section>
+
+                <RelatedNotesSection
+                  relatedNotes={relatedNotes}
+                  isLinking={isLinking}
+                  onSelectNote={onSelectNote}
+                  onCreateLink={onCreateLink}
+                />
               </>
             )}
           </div>

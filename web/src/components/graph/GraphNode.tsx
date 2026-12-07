@@ -28,6 +28,12 @@ export function GraphNode({
   const label = truncateLabel(node.title);
 
   const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
+    if (event.key === 'Enter' && event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenNote(node.id);
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       event.stopPropagation();
@@ -50,7 +56,7 @@ export function GraphNode({
       role="button"
       tabIndex={0}
       aria-pressed={isSelected}
-      aria-label={`${node.title}, ${node.degree} ${node.degree === 1 ? 'connection' : 'connections'}. Click to inspect relationships, double-click to open note.`}
+      aria-label={`${node.title}, ${node.degree} ${node.degree === 1 ? 'connection' : 'connections'}. Press Enter to inspect relationships, Shift+Enter or double-click to open note.`}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(node.id);

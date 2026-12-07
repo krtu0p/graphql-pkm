@@ -1,57 +1,38 @@
-import { useState, type FormEvent } from 'react';
-import { fetchCheckRelationship, type Note } from '../../lib/graphql';
+import type { FormEvent } from 'react';
+import { useRelationshipCheck } from '../../hooks/useRelationshipCheck';
+import type { Note } from '../../lib/graphql/types';
 import { Button } from '../common/Button';
 import { ErrorState } from '../common/ErrorState';
 
 export interface RelationshipCheckerProps {
   notes: Note[];
-  isAiUnavailable: boolean;
-  onDetectedAiUnavailable: () => void;
+  isAiDisabled: boolean;
+  onDetectedAiUnavailable: (reason: string) => void;
 }
 
 export function RelationshipChecker({
   notes,
-  isAiUnavailable,
+  isAiDisabled,
   onDetectedAiUnavailable,
 }: RelationshipCheckerProps) {
-  const [noteIdA, setNoteIdA] = useState('');
-  const [noteIdB, setNoteIdB] = useState('');
-  const [analysis, setAnalysis] = useState<string | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const {
+    noteIdA,
+    setNoteIdA,
+    noteIdB,
+    setNoteIdB,
+    analysis,
+    isChecking,
+    errorMessage,
+    checkRelationship,
+  } = useRelationshipCheck(onDetectedAiUnavailable);
 
-  if (isAiUnavailable || notes.length < 2) {
+  if (isAiDisabled || notes.length < 2) {
     return null;
   }
 
-  const handleCheck = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!noteIdA || !noteIdB || noteIdA === noteIdB) return;
-
-    setIsChecking(true);
-    setErrorMessage(null);
-    setAnalysis(null);
-
-    try {
-      const response = await fetchCheckRelationship(noteIdA, noteIdB);
-      if (response.toLowerCase().includes('ai features are disabled')) {
-        onDetectedAiUnavailable();
-        return;
-      }
-      setAnalysis(response);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Unable to check relationship between notes.';
-      if (msg.toLowerCase().includes('ai client not enabled')) {
-        onDetectedAiUnavailable();
-        return;
-      }
-      setErrorMessage(msg);
-    } finally {
-      setIsChecking(false);
-    }
+    void checkRelationship();
   };
 
   return (
@@ -64,11 +45,11 @@ export function RelationshipChecker({
           Compare Note Relationship
         </h2>
         <p className="page-description">
-          Select any two notes to inspect their conceptual relationship using local AI.
+          Select any two notes to inspect their conceptual relationship using AI.
         </p>
       </div>
 
-      <form className="relationship-form" onSubmit={(e) => void handleCheck(e)}>
+      <form className="relationship-form" onSubmit={handleSubmit}>
         <div className="relationship-select-group">
           <label htmlFor="rel-note-a" className="input-label">
             First Note
@@ -126,11 +107,16 @@ export function RelationshipChecker({
         <ErrorState
           title="Relationship check failed"
           message={errorMessage}
+          onRetry={() => void checkRelationship()}
         />
       )}
 
       {analysis && (
-        <div className="relationship-result-card" role="region" aria-label="Relationship analysis">
+        <div
+          className="relationship-result-card"
+          role="region"
+          aria-label="Relationship analysis"
+        >
           <span className="context-section-heading">AI Relationship Analysis</span>
           <p className="smart-explanation-body">{analysis}</p>
         </div>

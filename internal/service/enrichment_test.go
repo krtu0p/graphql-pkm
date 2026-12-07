@@ -228,3 +228,156 @@ func TestFlushPendingEnrichmentRunsBeforeDebounce(t *testing.T) {
 	svc.FlushPendingEnrichment(5 * time.Second)
 	waitUntilQuiet(t, stub, 2)
 }
+
+func waitForEnrichmentError(t *testing.T, svc *NoteService, noteID string) string {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if msg := svc.GetEnrichmentError(noteID); msg != nil {
+			return *msg
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for enrichment error on note %s", noteID)
+	return ""
+}
+
+func TestEnrichmentRecordsSanitizedErrorsAndRecoversOnRetry(t *testing.T) {
+	var failStatus atomic.Int32
+	var failBody atomic.Value
+	failBody.Store("")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if status := int(failStatus.Load()); status != 0 {
+			w.WriteHeader(status)
+			msg, _ := failBody.Load().(string)
+			_, _ = w.Write([]byte(msg))
+			return
+		}
+
+		var req struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		prompt := ""
+		if len(req.Messages) > 0 {
+			prompt = req.Messages[len(req.Messages)-1].Content
+		}
+		reply := "Recovered summary."
+		if strings.Contains(prompt, "JSON array") {
+			reply = `["recovered", "concept"]`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"choices": []map[string]interface{}{
+				{"message": map[string]string{"role": "assistant", "content": reply}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	aiClient := ai.NewClientWithConfig(ai.ClientConfig{
+		Enabled: true,
+		BaseURL: srv.URL + "/v1",
+		Model:   "bad-model",
+		Timeout: 5 * time.Second,
+	})
+	svc := newNoteService(database.NewMemoryDB(), aiClient, 10*time.Millisecond)
+
+	cases := []struct {
+		name         string
+		status       int
+		body         string
+		wantContains string
+		avoidSecret  string
+	}{
+		{
+			name:         "invalid model 404",
+			status:       http.StatusNotFound,
+			body:         `{"error":"model 'bad-model' not found sk-secret-token"}`,
+			wantContains: "selected AI model was not found",
+			avoidSecret:  "sk-secret-token",
+		},
+		{
+			name:         "rate limit 429",
+			status:       http.StatusTooManyRequests,
+			body:         `{"error":{"message":"Rate limit reached for requests"}}`,
+			wantContains: "rate limit",
+		},
+		{
+			name:         "quota limit 429",
+			status:       http.StatusTooManyRequests,
+			body:         `{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}`,
+			wantContains: "quota or usage limit",
+		},
+		{
+			name:         "credit limit 402",
+			status:       http.StatusPaymentRequired,
+			body:         `{"error":{"message":"Insufficient credits"}}`,
+			wantContains: "credit or spending limit",
+		},
+		{
+			name:         "auth 401",
+			status:       http.StatusUnauthorized,
+			body:         `{"error":"invalid api key sk-secret-123"}`,
+			wantContains: "authentication failed",
+			avoidSecret:  "sk-secret-123",
+		},
+	}
+
+	note, err := svc.CreateNote("Test Note", "Testing error reporting", nil)
+	if err != nil {
+		t.Fatalf("CreateNote: %v", err)
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			failStatus.Store(int32(tc.status))
+			failBody.Store(tc.body)
+			if _, err := svc.RetryEnrichment(note.ID); err != nil {
+				t.Fatalf("RetryEnrichment: %v", err)
+			}
+			gotErr := waitForEnrichmentError(t, svc, note.ID)
+			if !strings.Contains(strings.ToLower(gotErr), strings.ToLower(tc.wantContains)) {
+				t.Fatalf("expected error containing %q, got %q", tc.wantContains, gotErr)
+			}
+			if tc.avoidSecret != "" && strings.Contains(gotErr, tc.avoidSecret) {
+				t.Fatalf("sanitized error leaked raw secret %q: %q", tc.avoidSecret, gotErr)
+			}
+		})
+	}
+
+	// Changing AI settings clears stale errors from the old config.
+	aiClient.UpdateConfig(ai.ClientConfig{
+		Enabled: true,
+		BaseURL: srv.URL + "/v1",
+		Model:   "good-model",
+		Timeout: 5 * time.Second,
+	})
+	if got := svc.GetEnrichmentError(note.ID); got != nil {
+		t.Fatalf("expected stale error to be cleared after config change, got %q", *got)
+	}
+
+	// Retrying when healthy clears the error and populates summary + concepts.
+	failStatus.Store(0)
+	if _, err := svc.RetryEnrichment(note.ID); err != nil {
+		t.Fatalf("RetryEnrichment recovery: %v", err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		updated, err := svc.GetNote(note.ID)
+		if err != nil {
+			t.Fatalf("GetNote: %v", err)
+		}
+		if updated != nil && updated.Summary != nil && len(updated.KeyConcepts) > 0 {
+			if svc.GetEnrichmentError(note.ID) != nil {
+				t.Fatalf("expected enrichment error to clear on success")
+			}
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for enrichment recovery after RetryEnrichment")
+}

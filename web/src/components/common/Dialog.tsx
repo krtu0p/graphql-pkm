@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { Button } from './Button';
 
 export interface DialogProps {
@@ -24,22 +25,28 @@ export function Dialog({
   onClose,
   children,
 }: DialogProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isBusy) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isBusy, onClose]);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusTrap({
+    isActive: isOpen,
+    containerRef: surfaceRef,
+    initialFocusRef: cancelBtnRef,
+    restoreFocusOnDeactivate: true,
+    canEscape: !isBusy,
+    onEscape: onClose,
+  });
 
   if (!isOpen) return null;
 
   return (
-    <div className="dialog-overlay" role="presentation" onClick={!isBusy ? onClose : undefined}>
+    <div
+      className="dialog-overlay"
+      role="presentation"
+      onClick={!isBusy ? onClose : undefined}
+    >
       <div
+        ref={surfaceRef}
         className="dialog-surface"
         role="dialog"
         aria-modal="true"
@@ -57,7 +64,12 @@ export function Dialog({
         )}
         {children && <div className="dialog-body">{children}</div>}
         <div className="dialog-actions">
-          <Button variant="secondary" onClick={onClose} disabled={isBusy}>
+          <Button
+            ref={cancelBtnRef}
+            variant="secondary"
+            onClick={onClose}
+            disabled={isBusy}
+          >
             {cancelLabel}
           </Button>
           <Button variant="primary" onClick={onConfirm} disabled={isBusy}>

@@ -215,9 +215,9 @@ export function KnowledgeGraph({
       <div className="graph-canvas-legend" aria-hidden="true">
         <span>Drag or Arrow keys to pan</span>
         <span>·</span>
-        <span>Click node to inspect</span>
+        <span>Click or Enter to inspect</span>
         <span>·</span>
-        <span>Double-click or &ldquo;Open Note&rdquo; to edit</span>
+        <span>Double-click or Shift+Enter to edit</span>
       </div>
     </div>
   );

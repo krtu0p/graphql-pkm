@@ -5,8 +5,9 @@ import {
   saveAiSettings,
   type AiSettings,
 } from '../lib/graphql';
+import { type AiStatus } from '../lib/utils/aiStatus';
 
-export type AiStatus = 'loading' | 'on' | 'off' | 'unavailable';
+export type { AiStatus };
 export type ApiKeyMode = 'keep' | 'replace' | 'clear';
 
 export interface AiProviderOption {

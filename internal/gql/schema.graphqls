@@ -9,6 +9,7 @@ type Note {
   updatedAt: Time!
   summary: String
   keyConcepts: [String!]!
+  enrichmentError: String
   links: [Link!]!
   backlinks: [Link!]!
 }
@@ -103,6 +104,7 @@ type Mutation {
   createNote(input: CreateNoteInput!): Note!
   updateNote(id: ID!, input: UpdateNoteInput!): Note!
   deleteNote(id: ID!): Boolean!
+  retryNoteEnrichment(id: ID!): Note!
   linkNotes(sourceId: ID!, targetId: ID!, description: String): Link!
   unlinkNotes(linkId: ID!): Boolean!
   saveAISettings(input: SaveAISettingsInput!): AISettings!

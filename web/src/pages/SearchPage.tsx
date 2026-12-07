@@ -8,24 +8,29 @@ import { SearchFilters } from '../components/search/SearchFilters';
 import { SearchResults } from '../components/search/SearchResults';
 import { SmartSearchResults } from '../components/search/SmartSearchResults';
 import type { AiSearchController } from '../hooks/useAiSearch';
+import type { AiStatus } from '../hooks/useAiSettings';
 import type { Note } from '../lib/graphql/types';
 
 export interface SearchPageProps {
   notes: Note[];
   activeNoteId: string | null;
+  aiStatus: AiStatus;
   aiSearch: AiSearchController;
   onSelectNote: (noteId: string) => void;
   onSelectTag: (tag: string) => void;
   onCreateNote: () => void;
+  onOpenSettings: () => void;
 }
 
 export function SearchPage({
   notes,
   activeNoteId,
+  aiStatus,
   aiSearch,
   onSelectNote,
   onSelectTag,
   onCreateNote,
+  onOpenSettings,
 }: SearchPageProps) {
   const {
     mode,
@@ -36,14 +41,18 @@ export function SearchPage({
     isLoading,
     errorMessage,
     isAiUnavailable,
+    isAiModeDisabled,
     aiFallbackMessage,
     keywordResults,
     rankedResults,
     smartResponse,
     runSearch,
     handleModeChange,
+    markAiUnavailable,
     retryAiModes,
   } = aiSearch;
+
+  const isAiOffInSettings = aiStatus === 'off';
 
   return (
     <section className="search-page" aria-labelledby="search-page-heading">
@@ -76,24 +85,43 @@ export function SearchPage({
 
         <SearchFilters
           activeMode={mode}
-          isAiUnavailable={isAiUnavailable}
+          isAiUnavailable={isAiModeDisabled}
           onSelectMode={handleModeChange}
         />
       </div>
 
-      {isAiUnavailable && (
+      {isAiOffInSettings ? (
         <div className="ai-fallback-banner" role="status">
           <div className="ai-fallback-banner-text">
-            <strong>Local AI unavailable — using Keyword Search.</strong>
+            <strong>AI features are turned off — using Keyword Search.</strong>
             <span>
-              {aiFallbackMessage ??
-                'Semantic, Hybrid, and Smart Search modes are disabled while local AI is offline.'}
+              Semantic, Hybrid, and Smart Search modes are disabled while AI is turned off in Settings.
             </span>
           </div>
-          <Button variant="secondary" onClick={retryAiModes}>
-            Re-enable AI Modes
+          <Button variant="secondary" onClick={onOpenSettings}>
+            Open AI Settings
           </Button>
         </div>
+      ) : (
+        isAiUnavailable && (
+          <div className="ai-fallback-banner" role="status">
+            <div className="ai-fallback-banner-text">
+              <strong>AI service unavailable — using Keyword Search.</strong>
+              <span>
+                {aiFallbackMessage ??
+                  'Semantic, Hybrid, and Smart Search modes are disabled while the AI provider is unreachable.'}
+              </span>
+            </div>
+            <div className="settings-actions-row">
+              <Button variant="secondary" onClick={retryAiModes}>
+                Re-enable AI Modes
+              </Button>
+              <Button variant="secondary" onClick={onOpenSettings}>
+                AI Settings
+              </Button>
+            </div>
+          </div>
+        )
       )}
 
       {errorMessage && (
@@ -140,10 +168,8 @@ export function SearchPage({
 
       <RelationshipChecker
         notes={notes}
-        isAiUnavailable={isAiUnavailable}
-        onDetectedAiUnavailable={() => {
-          handleModeChange('keyword');
-        }}
+        isAiDisabled={isAiModeDisabled}
+        onDetectedAiUnavailable={markAiUnavailable}
       />
     </section>
   );

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import type { AiStatus } from '../../hooks/useAiSettings';
+import type { EnrichmentState } from '../../hooks/useNotesWorkspace';
 import type { Backlink, Note } from '../../lib/graphql/types';
+import type { AiStatus } from '../../lib/utils/aiStatus';
 import type { NavigationSection } from '../../types/navigation';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
@@ -12,14 +13,18 @@ export interface WorkspaceLayoutProps {
   allNotes?: Note[];
   backlinks?: Backlink[];
   selectedTag?: string | null;
-  isEnriching?: boolean;
+  enrichment?: EnrichmentState;
   aiStatus?: AiStatus;
+  isLinking?: boolean;
   onSelectSection: (section: NavigationSection) => void;
   onSelectTagFromSidebar?: (tag: string) => void;
   onNewNote: () => void;
   onSelectNote?: (noteId: string) => void;
+  onCreateLink?: (targetNoteId: string, description: string) => Promise<void>;
   onRemoveLink?: (linkId: string) => Promise<void>;
   onRefreshMetadata?: () => void;
+  onRetryEnrichment?: () => void;
+  onOpenSettings?: () => void;
   children: ReactNode;
 }
 
@@ -29,14 +34,18 @@ export function WorkspaceLayout({
   allNotes = [],
   backlinks = [],
   selectedTag = null,
-  isEnriching = false,
+  enrichment = { isPolling: false, hasTimedOut: false, lastPolledAt: null },
   aiStatus = 'unavailable',
+  isLinking = false,
   onSelectSection,
   onSelectTagFromSidebar,
   onNewNote,
   onSelectNote,
+  onCreateLink,
   onRemoveLink,
   onRefreshMetadata,
+  onRetryEnrichment,
+  onOpenSettings,
   children,
 }: WorkspaceLayoutProps) {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -96,12 +105,17 @@ export function WorkspaceLayout({
         activeNote={activeNote}
         allNotes={allNotes}
         backlinks={backlinks}
-        isEnriching={isEnriching}
+        enrichment={enrichment}
+        aiStatus={aiStatus}
+        isLinking={isLinking}
         onClose={() => setIsContextPanelOpen(false)}
         onToggle={() => setIsContextPanelOpen((prev) => !prev)}
         onSelectNote={onSelectNote}
+        onCreateLink={onCreateLink}
         onRemoveLink={onRemoveLink}
         onRefreshMetadata={onRefreshMetadata}
+        onRetryEnrichment={onRetryEnrichment}
+        onOpenSettings={onOpenSettings}
       />
     </div>
   );

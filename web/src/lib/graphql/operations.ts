@@ -35,6 +35,7 @@ const NOTE_FIELDS = `
   updatedAt
   summary
   keyConcepts
+  enrichmentError
   links {
     id
     sourceNoteId
@@ -179,6 +180,14 @@ const UPDATE_NOTE_MUTATION = `
 const DELETE_NOTE_MUTATION = `
   mutation DeleteNote($id: ID!) {
     deleteNote(id: $id)
+  }
+`;
+
+const RETRY_NOTE_ENRICHMENT_MUTATION = `
+  mutation RetryNoteEnrichment($id: ID!) {
+    retryNoteEnrichment(id: $id) {
+      ${NOTE_FIELDS}
+    }
   }
 `;
 
@@ -420,6 +429,18 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<No
 export async function deleteNote(id: string): Promise<boolean> {
   const data = await executeGraphQL<{ deleteNote: unknown }>(DELETE_NOTE_MUTATION, { id });
   return Boolean(data.deleteNote);
+}
+
+export async function retryNoteEnrichment(id: string): Promise<Note> {
+  const data = await executeGraphQL<{ retryNoteEnrichment: unknown }>(
+    RETRY_NOTE_ENRICHMENT_MUTATION,
+    { id },
+  );
+  const parsed = parseNote(data.retryNoteEnrichment);
+  if (!parsed) {
+    throw new Error('Server returned an invalid note payload after retrying AI enrichment.');
+  }
+  return parsed;
 }
 
 export async function linkNotes(

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "tsc --noEmit",
+    "lint": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node -e \"import('node:fs').then(f=>f.writeFileSync('./.test-dist/package.json','{\\\"type\\\":\\\"commonjs\\\"}'))\" && node --test \"./.test-dist/**/*.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {
